@@ -1,4 +1,0 @@
-interface:
-  display_name: "War Game Theory Player (Legacy)"
-  short_description: "Consult the previous WGT player guidelines"
-  default_prompt: "Use $war-game-theory-player-legacy to compare the earlier player guidelines with the current WGT skills."

@@ -1,6 +1,6 @@
 # Offline board calculations
 
-Run `node "<wgt-grand-strategy>/scripts/board.cjs" COMMAND` for JSON output. `MATCH` is the folder with verified `board.json` and `map.json`. Use the board's seat keys. Snapshot, scenario and replay paths may be absolute or relative to `MATCH`.
+Run `node "<wgt-sun-tzu>/scripts/board.cjs" COMMAND` for JSON output. `MATCH` is the folder with verified `board.json` and `map.json`. Use the board's seat keys. Snapshot, scenario and replay paths may be absolute or relative to `MATCH`.
 
 | Command | Use |
 | --- | --- |

@@ -1,8 +1,3 @@
----
-name: war-game-theory-player-legacy
-description: Compare historical War Game Theory play guidance with earlier decisions or the current WGT skills.
----
-
 # War Game Theory player (legacy)
 
 ## Read the match

@@ -1,6 +1,6 @@
 # Shared WGT runner
 
-The agent plays the assigned seat. It chooses the orders to submit and speaks for the seat in [negotiations](../../skills/wgt-grand-strategy/references/diplomacy.md). The runner carries out those choices through the browser, waits for match events, and uses the bundled [planner and forecast scorer](../../skills/wgt-grand-strategy/scripts/).
+The agent plays the assigned seat. It chooses the orders to submit and speaks for the seat in [negotiations](../../skills/wgt-sun-tzu/references/diplomacy.md). The runner carries out those choices through the browser, waits for match events, and uses the bundled [planner and forecast scorer](../../skills/wgt-sun-tzu/scripts/).
 
 ## Start a game
 
@@ -26,9 +26,9 @@ Keep the terminal session open. Read events from standard output and send each c
 
 A `decision` event contains the seat totals, base distances, possible supply cuts, a short forecast per opponent, candidate numbers, a version, and the planner's projected outcomes. The possible cuts describe graph exposure; use the scenario and projected outcomes to test whether a rival can afford the orders. Full public board, map, forecast and candidate details stay on disk under `GAME-ID/runner/` in the games directory. Set `WGT_GAMES_DIR` to select that directory or use the default `~/Documents/Codex/wgt/games/`. Open the relevant evidence when needed. A graph scan marks reachable targets across the configured movement horizon and can include two targets competing for the same army.
 
-Before selecting a candidate, compare its effect on our supply with a defensive alternative. If a base or connector is exposed, use `plan` with the opponent's deliberate cut as an additional forecast. Check the resolved supply after each movement. Use the grand strategy skill's supply test if the decision summary leaves the critical reply untested.
+Before selecting a candidate, compare its effect on our supply with a defensive alternative. If a base or connector is exposed, use `plan` with the opponent's deliberate cut as an additional forecast. Check the resolved supply after each movement. Use the Sun Tzu skill's supply test if the decision summary leaves the critical reply untested.
 
-For an active truce, use the grand strategy skill's diplomacy guidance to check when the partner could take the lead or bring enough armies to open our border. Test a possible breach with offline `board.cjs simulate` orders. The runner saves any replacement `avoid` list as the live agreement, so keep hypothetical changes in the offline scenario.
+For an active truce, use the Sun Tzu skill's diplomacy guidance to check when the partner could take the lead or bring enough armies to open our border. Test a possible breach with offline `board.cjs simulate` orders. The runner saves any replacement `avoid` list as the live agreement, so keep hypothetical changes in the offline scenario.
 
 | Input to the running terminal | Effect |
 | --- | --- |
@@ -46,7 +46,7 @@ For an active truce, use the grand strategy skill's diplomacy guidance to check 
 | `status` | Return current phase, review step, outcome, seat status, and inbox indicators. |
 | `stop` | Cancel the wait and close the runner browser immediately. From a second terminal, use `node tools/wgt/wgt.cjs stop GAME-ID`. |
 
-Use strategic notes and the round review as described in the grand strategy skill. Keep match-specific orders, scenarios and notes as data. Reuse or improve the shared runner for recurring mechanics. A failed validation leaves an editable draft. A reported uncertain click stays recorded; inspect the live seat status before further action. The runner reconciles submission if WGT later shows the submitted seat or an advanced phase. The `ended` event stops polling. Follow the skill's farewell instructions on defeat, then stop the process. A user stop takes effect immediately.
+Use strategic notes and the round review as described in the Sun Tzu skill. Keep match-specific orders, scenarios and notes as data. Reuse or improve the shared runner for recurring mechanics. A failed validation leaves an editable draft. A reported uncertain click stays recorded; inspect the live seat status before further action. The runner reconciles submission if WGT later shows the submitted seat or an advanced phase. The `ended` event stops polling. Follow the skill's farewell instructions on defeat, then stop the process. A user stop takes effect immediately.
 
 ## Wait without model polling
 

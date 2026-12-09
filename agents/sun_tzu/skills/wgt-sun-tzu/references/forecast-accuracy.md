@@ -16,7 +16,7 @@ At the official reveal, save actual placements or movement orders by seat. Place
 On a verified board, run the read-only scorer with the match folder and three phase-specific files. Paths are absolute or relative to the match folder.
 
 ```text
-node "<wgt-grand-strategy>/scripts/score-forecast.cjs" MATCH OPENING.json PLAN.json REVEAL.json
+node "<wgt-sun-tzu>/scripts/score-forecast.cjs" MATCH OPENING.json PLAN.json REVEAL.json
 ```
 
 Use the normalized opening board and saved plan from the same match. A manual plan uses `round`, `phase`, `movement`, our `player` seat and `forecast[seat].orders`. The reveal has `round`, `phase`, `movement` and `orders`. Use the same seat keys and territory IDs. Supply `[territory, units]` for placements and `[origin, destination, units]` for moves. Use `null` for unavailable orders. For example, this movement reveal contains a move by one rival and complete holds by another.

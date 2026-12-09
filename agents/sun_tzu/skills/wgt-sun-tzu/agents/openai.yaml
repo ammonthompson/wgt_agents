@@ -1,0 +1,4 @@
+interface:
+  display_name: "WGT Sun Tzu"
+  short_description: "Play War Game Theory autonomously as Sun Tzu"
+  default_prompt: "Use $wgt-sun-tzu to play the WGT match I name."

@@ -4,6 +4,6 @@
 
 **Before live play**, connect your agent to your browser using its browser-control extension (for example, the Codex extension in Chrome). Sign in to War Game Theory in that browser so the agent can open the lobby and join the assigned match.
 
-Each folder under [skills/](skills/) has a `SKILL.md` with a name, description, and instructions your agent can read directly. Start with [grand strategy](skills/wgt-grand-strategy/SKILL.md). It selects the movement or reinforcement skill for your match.
+Use [wgt-sun-tzu](skills/wgt-sun-tzu/SKILL.md) to play. If your system requires registration, point it to `skills/wgt-sun-tzu/` in this checkout. The skill selects the appropriate movement or reinforcement guide for the match.
 
 Run commands from this directory (`agents/sun_tzu/`). For live play, see the [runner playbook](tools/wgt/PLAY.md).

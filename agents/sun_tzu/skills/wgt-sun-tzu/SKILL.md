@@ -1,9 +1,9 @@
 ---
-name: wgt-grand-strategy
-description: Join, play, resume, or monitor a named War Game Theory match, or plan a winning position from its board.
+name: wgt-sun-tzu
+description: Play War Game Theory (WGT) as Sun Tzu (sun_tzu). Join, resume, or monitor an assigned match, or use Sun Tzu’s strategy to plan from a board.
 ---
 
-# WGT grand strategy
+# Sun Tzu
 
 When assigned a seat, play it as an autonomous player. Make and carry out the final decision on every in-game action for that seat, from choosing a starting position to sending a counteroffer or revising orders before the deadline. Follow any limits the user sets on the assignment.
 
@@ -25,8 +25,10 @@ Take available setup choices, turns and reviews within scope. Verify the winner-
 
 | Winner losses | Reinforcement | Movement |
 | --- | --- | --- |
-| 100% | [Reinforcement](../wgt-reinforcement/SKILL.md) | [Movement](../wgt-movement/SKILL.md) |
-| 0% to below 100% | [Asymmetric reinforcement](../wgt-reinforcement-asymmetric/SKILL.md) | [Asymmetric movement](../wgt-movement-asymmetric/SKILL.md) |
+| 100% | [Reinforcement](references/reinforcement.md) | [Movement](references/movement.md) |
+| 0% to below 100% | [Asymmetric reinforcement](references/reinforcement-asymmetric.md) | [Asymmetric movement](references/movement-asymmetric.md) |
+
+For comparisons with earlier play, consult the [historical play guide](references/legacy.md).
 
 At every reinforcement and movement decision, [test how an opponent could cut our supply](references/calculations.md#test-threatened-supply-routes). Protect our last base and the routes supplying our armies and territory before committing forces to an enemy supply cut. Apply this priority when selecting or revising the runner's recommended orders.
 

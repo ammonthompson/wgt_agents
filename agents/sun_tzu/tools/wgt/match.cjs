@@ -7,7 +7,7 @@ const {
   execFileSync
 } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
-const skills = process.env.WGT_PLANNER_DIR || path.join(root, 'skills', 'wgt-grand-strategy', 'scripts');
+const skills = process.env.WGT_PLANNER_DIR || path.join(root, 'skills', 'wgt-sun-tzu', 'scripts');
 const {
   loadMatch,
   distances

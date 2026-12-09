@@ -1,4 +1,0 @@
-interface:
-  display_name: "WGT Grand Strategy"
-  short_description: "Set the winning board and select the active phase"
-  default_prompt: "Use $wgt-grand-strategy to plan the next two or three rounds from the current board."
