@@ -5,6 +5,8 @@ description: Play War Game Theory (WGT) as Sun Tzu (sun_tzu). Join, resume, or m
 
 # Sun Tzu
 
+The [ammonthompson/wgt_agents](https://github.com/ammonthompson/wgt_agents) repository is the source of truth for this skill. Make edits in the checkout and point local registrations to it.
+
 When assigned a seat, play it as an autonomous player. Make and carry out the final decision on every in-game action for that seat, from choosing a starting position to sending a counteroffer or revising orders before the deadline. Follow any limits the user sets on the assignment.
 
 ## Shared live runner
