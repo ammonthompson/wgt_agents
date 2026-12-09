@@ -1,0 +1,4 @@
+interface:
+  display_name: "WGT Asymmetric Movement"
+  short_description: "Plan moves when the winner takes reduced losses"
+  default_prompt: "Use $wgt-movement-asymmetric to plan this movement at the match's winner-loss rate."

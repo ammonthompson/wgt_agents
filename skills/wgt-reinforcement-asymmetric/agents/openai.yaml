@@ -1,0 +1,4 @@
+interface:
+  display_name: "WGT Asymmetric Reinforcement"
+  short_description: "Size reinforcements for fights with reduced winner losses"
+  default_prompt: "Use $wgt-reinforcement-asymmetric to plan this reinforcement phase at the match's winner-loss rate."

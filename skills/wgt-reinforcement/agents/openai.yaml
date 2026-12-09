@@ -1,0 +1,4 @@
+interface:
+  display_name: "WGT Reinforcement"
+  short_description: "Predict rival allocations and plan placements"
+  default_prompt: "Use $wgt-reinforcement to plan the current reinforcement phase."

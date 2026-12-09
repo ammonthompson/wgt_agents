@@ -1,0 +1,4 @@
+interface:
+  display_name: "WGT Movement"
+  short_description: "Predict rival moves and resolve candidate orders"
+  default_prompt: "Use $wgt-movement to plan the current movement phase."
