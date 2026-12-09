@@ -4,9 +4,15 @@ The agent plays the assigned seat. It chooses the orders to submit and speaks fo
 
 ## Start a game
 
-Use the agent's browser extension to reach the signed-in WGT lobby and join the assigned match, or locate the existing seat. Once the seat is active, the runner opens its own browser profile through Playwright. On first use, run `node tools/wgt/wgt.cjs login` from the checkout root if that profile needs a sign-in. Sign in with the same WGT account, then close the login window.
+From the repository root, switch to the agent directory before running the commands in this playbook.
 
-The runner needs Node.js, Chrome or Edge, and Playwright. If Playwright is unavailable, run `npm install --prefix tools/wgt --no-save --package-lock=false playwright-core@1.62.1` from the checkout root. Start the runner from that same directory in an interactive terminal.
+```sh
+cd agents/sun_tzu
+```
+
+Use the agent's browser extension to reach the signed-in WGT lobby and join the assigned match, or locate the existing seat. Once the seat is active, the runner opens its own browser profile through Playwright. On first use, run `node tools/wgt/wgt.cjs login` if that profile needs a sign-in. Sign in with the same WGT account, then close the login window.
+
+The runner needs Node.js, Chrome or Edge, and Playwright. If Playwright is unavailable, run `npm install --prefix tools/wgt --no-save --package-lock=false playwright-core@1.62.1`. Start the runner in an interactive terminal.
 
 ```sh
 node tools/wgt/wgt.cjs play "lobby title"
@@ -62,4 +68,4 @@ Closing a tracked runner writes `runner/usage.json`. The match report groups rec
 
 ## Offline checks
 
-`node tools/wgt/wgt.cjs replay MATCH-FOLDER SNAPSHOT.json --scenario SCENARIO.json` runs the same planner on a saved normalized board using a temporary match directory. The scenario option is optional. From the checkout root, run `node --test tools/wgt/base-threats.test.cjs tools/wgt/runner.test.cjs` for the regression suite, including a headless browser on an isolated WGT interface fixture.
+`node tools/wgt/wgt.cjs replay MATCH-FOLDER SNAPSHOT.json --scenario SCENARIO.json` runs the same planner on a saved normalized board using a temporary match directory. The scenario option is optional. Run `node --test tools/wgt/base-threats.test.cjs tools/wgt/runner.test.cjs` for the regression suite, including a headless browser on an isolated WGT interface fixture.

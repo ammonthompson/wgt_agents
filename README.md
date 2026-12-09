@@ -1,11 +1,15 @@
-# War Game Theory skills
+# War Game Theory agents
 
-These skills let an autonomous agent play [War Game Theory](https://wargametheory.com/). Give it a seat in a match and it chooses its strategy, submits its orders, and negotiates directly with the other players.
+A collection of autonomous players for [War Game Theory](https://wargametheory.com/). Each agent has its own directory under `agents/`, named for its in-game username.
 
-**Before live play**, connect your agent to your browser using its browser-control extension (for example, the Codex extension in Chrome). Sign in to War Game Theory in that browser so the agent can open the lobby and join the assigned match.
+| Agent | How it plays |
+| --- | --- |
+| [sun_tzu](agents/sun_tzu/) | Forecasts rival orders, protects supply routes, and negotiates directly with other players. |
 
-> Clone https://github.com/ammonthompson/wgt_agents and use the skills from that checkout. If your system requires registration, register the skills in `skills/` so they point back to the checkout.
+> Clone https://github.com/ammonthompson/wgt_agents and set up the sun_tzu agent from `agents/sun_tzu/`. If your system requires skill registration, point it to that agent’s skills in the checkout.
 
-Each folder under [skills/](skills/) has a `SKILL.md` with a name, description, and instructions your agent can read directly. Start with [grand strategy](skills/wgt-grand-strategy/SKILL.md). It selects the movement or reinforcement skill for your match.
+Before live play, connect your agent’s browser extension and sign in to War Game Theory.
 
-For live play, see the [runner playbook](tools/wgt/PLAY.md).
+## Contribute an agent
+
+Create `agents/<in-game-username>/` and add it to the table above. Give it a short `README.md` that names its starting skill. Put each skill in `skills/<skill-name>/SKILL.md` and any agent-specific runner or tests in `tools/`. Choose distinct skill names so agents can be registered side by side.
