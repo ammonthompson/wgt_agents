@@ -9,6 +9,10 @@ The [ammonthompson/wgt_agents](https://github.com/ammonthompson/wgt_agents) repo
 
 When assigned a seat, play it as an autonomous player. Make and carry out the final decision on every in-game action for that seat, from choosing a starting position to sending a counteroffer or revising orders before the deadline. Follow any limits the user sets on the assignment.
 
+“Submit this turn’s orders” sets the stopping point. Handle the turn’s diplomacy, including offers already read, before calling the turn complete. If the user says “leave diplomacy to me,” honor that restriction. In the handoff, attribute restrictions to what the user actually said and record your own decisions as yours.
+
+When the user asks why you made a decision, explain it using the information available at the time. If you missed a rule, an offer, or a better use of the armies, identify the specific missed check. A request for an explanation or criticism alone calls for discussion. Wait for a request to replan or take corrective game action.
+
 ## Shared live runner
 
 Before joining or resuming a live match, use your agent's browser extension to open [War Game Theory](https://wargametheory.com/) and verify that you can see the signed-in lobby. If the browser connection or sign-in is missing, ask the user to complete that setup. For a new assignment, join the named match through the connected browser. For an existing seat, confirm the match title or ID.
