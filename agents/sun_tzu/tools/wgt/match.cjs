@@ -15,7 +15,8 @@ const {
 const planner = require(path.join(skills, 'planner.cjs'));
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const plannerRevision = digest(fs.readFileSync(require.resolve(path.join(skills, 'planner.cjs')), 'utf8'));
+const plannerRevision = digest(['planner.cjs','supply-review.cjs'].map(name =>
+  fs.readFileSync(path.join(skills,name),'utf8')));
 function assert(ok, message) {
   if (!ok) throw Error(message);
 }
@@ -300,12 +301,23 @@ class Match {
         });
       } else save(planFile, planner.run('plan', [this.dir, '--scenario', prefix + '-scenario.json', '--width', '6', '--time-ms', '5000']));
     }
-    const plan = read(planFile),
-      choices = [];
+    const plan = read(planFile), choices = [];
+    const review = pos.board.partial ? null : planner.supplyReviewer(this.dir,
+      tag + '-open.json', plan.forecast, scenario);
+    const reviewed = new Set(), revisions = [];
     for (const candidate of [plan.recommended, ...(plan.alternatives || []), ...(scenario.candidates || [])]) {
-      if (!candidate || choices.some(c => digest(c.orders) === digest(candidate.orders))) continue;
+      if (!candidate || reviewed.has(digest(candidate.orders))) continue;
+      reviewed.add(digest(candidate.orders));
       validate(candidate.orders, pos.board, pos.map, scenario.avoid);
-      choices.push(candidate);
+      const supply = review?.(candidate.orders);
+      let choice = candidate;
+      if (supply?.alternative) {
+        validate(supply.alternative, pos.board, pos.map, scenario.avoid);
+        choice = {label:candidate.label + ' (supply revised)', orders:supply.alternative};
+        revisions.push({candidate:candidate.label, forecastSupplyLosses:supply.losses});
+      }
+      if (choices.some(c => digest(c.orders) === digest(choice.orders))) continue;
+      choices.push(supply ? {...choice, forecastSupplyLosses:supply.remainingLosses ?? supply.losses} : choice);
       if (choices.length === 4) break;
     }
     const threats = pos.board.partial ? {
@@ -330,14 +342,17 @@ class Match {
           count: v.orders.length
         }])),
         ...threats,
+        ...(revisions.length ? {supplyRevisions:revisions} : {}),
         choices: choices.map((c, i) => ({
           pick: i + 1,
           label: c.label,
           orders: c.orders.length,
-          example: c.orders.slice(0, 5)
+          example: c.orders.slice(0, 5),
+          ...(c.forecastSupplyLosses ? {forecastSupplyLosses:c.forecastSupplyLosses} : {})
         })),
-        projections: plan.payoutCheck?.comparisons?.slice(0, 4).map(({candidate, worstResult, worstScenario}) => ({
+        projections: plan.payoutCheck?.comparisons?.slice(0, 4).map(({candidate, worstResult, worstScenario, outcomes}) => ({
           candidate, worstResult,
+          supplyLossesThroughPayout:outcomes?.[worstScenario]?.supplyLosses,
           against: Object.fromEntries(Object.entries(plan.payoutCheck.scenarios?.[worstScenario]?.reply ?? {})
             .map(([seat, forecast]) => [seat, forecast.label]))
         })),
@@ -347,13 +362,17 @@ class Match {
   }
   freeze(pos, decision, orders) {
     validate(orders, pos.board, pos.map, decision.scenario.avoid);
+    const supply = pos.board.partial ? null : planner.supplyReviewer(this.dir,
+      pos.key + '-open.json', decision.plan.forecast, decision.scenario)(orders);
+    if (supply?.alternative) throw Error('Avoidable forecast supply loss. ' + JSON.stringify(supply));
     save(this.file(pos.key + '-plan.json'), decision.plan);
     save(this.file(pos.key + '-intent.json'), {
       game: this.id,
       key: pos.key,
       version: decision.version,
       fingerprint: pos.fingerprint,
-      orders
+      orders,
+      ...(supply ? {forecastSupplyLosses:supply.losses} : {})
     });
   }
   score(key, orders) {

@@ -38,6 +38,8 @@ For comparisons with earlier play, consult the [historical play guide](reference
 
 At every reinforcement and movement decision, [test how an opponent could cut our supply](references/calculations.md#test-threatened-supply-routes). Protect our last base and the routes supplying our armies and territory before committing forces to an enemy supply cut. Apply this priority when selecting or revising the runner's recommended orders.
 
+Read the forecast supply losses for the exact orders you intend to issue. If armies still disappear under the primary forecast or a plausible alternative, compare the commitment with holding the connector, sending fewer armies, or staying on the supplied side. Choose the safer orders unless you can name the concrete gain that justifies the loss. Record the territory, armies at risk, and that gain in the phase notes when accepting the risk. At reinforcement, make this comparison while the threatened connector can still receive units.
+
 Before agreeing to a truce or renewing it, [forecast when the partner could take the lead or threaten our border](references/diplomacy.md#forecast-a-truce-partner). Recheck both after each reveal and prepare a defense while reserves can still arrive.
 
 Before the first orders, open the [match strategy log](references/winning-position.md#match-strategy-log) in `strategy.md`. Record how this seat expects to win, then connect each round's objective and revision triggers to that path. Freeze one primary forecast per opponent before each phase resolves and [score it at reveal](references/forecast-accuracy.md). Close each round with the [round review](references/board-and-match.md#review-a-completed-round), including a missed review on resumption.

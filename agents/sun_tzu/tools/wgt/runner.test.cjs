@@ -189,6 +189,70 @@ test('placement forecasts keep each rival alternative and each candidate outcome
     });
   }
 });
+test('movement review saves a disconnected advance and respects a forecast where it gains land', t => {
+  const {raw,stats} = fixture('movement');
+  const cell = id => raw.territories.find(t => t.id === id);
+  cell('A').adjacentIds.push('C');
+  cell('C').adjacentIds.push('A');
+  cell('C').totalUnits = 6;
+  cell('A').totalUnits = 12;
+  stats.Blue.armies = 7;
+  stats.Red.armies = 12;
+  const pos = normalize(raw,stats), match = new Match(temporary(t),raw.gameId);
+  const risky = [['C','D',6]], candidate = {label:'advance',orders:risky};
+  const primary = {label:'take connector',orders:[['A','C',12]]};
+  const alternative = {label:'leave reserve',orders:[['A','C',8]]};
+  const scenario = {candidates:[candidate], forecasts:{1:[primary,alternative],3:[{label:'hold',orders:[]}]}};
+  const decision = match.prepare(pos,scenario);
+  a.throws(() => match.freeze(pos,decision,risky), /Avoidable forecast supply loss/);
+  a.equal(fs.existsSync(match.file(pos.key+'-intent.json')),false);
+  const planner = require(path.join(require('./match.cjs').skills,'planner.cjs'));
+  const review = planner.supplyReviewer(match.dir,pos.key+'-open.json',decision.plan.forecast,scenario);
+  const result = review(risky);
+  a.deepEqual(result.losses.map(r => [r.forecast[1],r.cuts]),
+    [['take connector',[['D',6]]],['leave reserve',[['D',6]]]]);
+  a.deepEqual(result.alternative,[['C','B',6]]);
+  a.deepEqual(result.remainingLosses,[]);
+  for (const choice of decision.choices) a.equal(review(choice.orders).alternative,undefined);
+  match.freeze(pos,decision,result.alternative);
+  a.deepEqual(read(match.file(pos.key+'-intent.json')).forecastSupplyLosses,[]);
+
+  // Taking D gains land if Red holds. The forecast tradeoff remains visible.
+  const holds = {label:'hold',orders:[]};
+  const mixed = {...scenario,forecasts:{...scenario.forecasts,1:[holds,primary]}};
+  const risk = planner.supplyReviewer(match.dir,pos.key+'-open.json',null,mixed)(risky);
+  a.equal(risk.alternative,undefined);
+  a.deepEqual(risk.losses.map(r => [r.forecast[1],r.armies]),[['take connector',6]]);
+});
+test('reinforcement review funds the connector against both legal deployment forecasts', t => {
+  const {raw,stats} = fixture();
+  const cell = id => raw.territories.find(t => t.id === id);
+  cell('D').ownerUsername = 'Blue';
+  cell('D').totalUnits = 4;
+  cell('E').adjacentIds.push('G');
+  cell('C').adjacentIds.push('G');
+  raw.territories.push({id:'G',ownerUsername:'Gold',hasSupplyBase:false,unitsHidden:false,
+    totalUnits:0,adjacentIds:['C','E']});
+  stats.Blue.territories++;
+  stats.Blue.armies = 4;
+  stats.Blue.reinforcements = raw.reinforcementBudget = 8;
+  stats.Gold.territories++;
+  stats.Gold.reinforcements = 5;
+  stats.Red.reinforcements = 0;
+  const pos = normalize(raw,stats), match = new Match(temporary(t),raw.gameId);
+  match.ingest(pos);
+  const scenario = {forecasts:{3:[
+    {label:'stage three',orders:[['E',2],['G',3]]}, {label:'stage five',orders:[['G',5]]}
+  ]}};
+  const planner = require(path.join(require('./match.cjs').skills,'planner.cjs'));
+  const review = planner.supplyReviewer(match.dir,pos.key+'-open.json',null,scenario);
+  const result = review([['D',8]]);
+  a.deepEqual(result.losses.map(r => [r.attack,r.cuts]),
+    [[[['G','C',3]],[['D',12]]],[[['G','C',5]],[['D',12]]]]);
+  a.deepEqual(result.alternative,[['D',3],['C',5]]);
+  a.deepEqual(review(result.alternative),{losses:[]});
+  validate(result.alternative,pos.board,pos.map);
+});
 test('watcher keeps unchanged checks local, survives restart, wakes on inbox and aborts', async t => {
   const m = new Match(temporary(t), 'fixture_3'),
     s = {
@@ -463,7 +527,7 @@ test('browser runner resumes partial drafts, verifies quantities, rejects unread
   for (const phase of ['reinforcement', 'movement']) {
     const page = await browser.newPage();
     const f = fixture(phase);
-    const orders = phase === 'movement' ? [['C', 'D', 2], ['C', 'B', 1], ['B', 'A', 1]] : [['C', 2]];
+    const orders = phase === 'movement' ? [['C', 'D', 2], ['C', 'B', 1], ['B', 'A', 1]] : [['B', 1], ['C', 1]];
     if (phase === 'reinforcement') f.raw.ownOrders.reinforcements = [{
       ter: 'B',
       num: 2
@@ -482,6 +546,12 @@ test('browser runner resumes partial drafts, verifies quantities, rejects unread
     await a.rejects(submit(page, match, pos, decision, orders, s, signal), /inboxes/);
     a.equal(await page.evaluate(() => window.calls), 0);
     await page.evaluate(() => window.fixture.main.querySelector('#group-chat-button').classList.remove('unread'));
+    if (phase === 'reinforcement') {
+      await a.rejects(submit(page,match,pos,decision,[['C',2]],s,signal), /Avoidable forecast supply loss/);
+      a.equal(await page.evaluate(() => window.calls),0);
+      a.deepEqual((await observe(page,true)).raw.ownOrders,s.raw.ownOrders);
+      a.equal(fs.existsSync(match.file(pos.key+'-intent.json')),false);
+    }
     if (phase === 'movement') {
       const dr = new Driver(page, match, undefined, () => {});
       await dr.next();

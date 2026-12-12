@@ -617,22 +617,28 @@ function validateScenario(s, spec, us) {
 }
 
 // Isolate each supplied alternative, then test simultaneous threats on the same terms.
-function deploymentReplies(root, analysis, forecast, spec, finalists, us) {
+function forecastReplies(forecast, spec, us) {
   const replies = [forecast], joint = [];
-  const spread = new Map(forecast), concentrated = new Map(forecast);
   for (const id of forecast.keys()) {
-    const budget = root.budget.get(id);
-    if (id === us || !budget) continue;
+    if (id === us) continue;
     for (const [index,alternative] of (spec.forecasts?.[id] ?? []).slice(1).entries()) {
       replies.push(new Map(forecast).set(id, alternative));
       joint[index] ??= new Map(forecast);
       joint[index].set(id, alternative);
     }
+  }
+  return distinctReplies([...replies, ...joint], us);
+}
+
+function deploymentReplies(root, analysis, forecast, spec, finalists, us, suppliedReplies) {
+  const spread = new Map(forecast), concentrated = new Map(forecast);
+  for (const [id,budget] of root.budget) {
+    if (id === us || !budget) continue;
     const banned = avoidList(root,spec,id);
     spread.set(id,{label:'spread across fronts', orders:spreadPlacement(analysis,id,budget,banned)});
     concentrated.set(id,{label:'concentrate', orders:placement(root,analysis,id,'concentrate',banned)});
   }
-  return distinctReplies([...replies, ...joint, ...finalists.map(row => row.worstReply), spread, concentrated], us);
+  return distinctReplies([...suppliedReplies, ...finalists.map(row => row.worstReply), spread, concentrated], us);
 }
 
 function distinctReplies(bundles,us) {
@@ -989,9 +995,11 @@ function plan(root, us, spec, depth, timeMs, started, width, showLine, checkPayo
     const explicitPlacements = new Set(root.phase === 'reinforcement'
       ? (spec.candidates ?? []).map(p => orderKey(p.orders)) : []);
     const finalists = tacticalRows.filter((row, i) => i < 3 || explicitPlacements.has(orderKey(row.p.orders)));
+    const suppliedReplies = forecastReplies(forecast,spec,us);
     const replies = root.phase === 'reinforcement'
-      ? deploymentReplies(root,inspect(root),forecast,spec,finalists,us)
-      : distinctReplies([forecast,...finalists.map(row => row.worstReply),...tacticalReplies],us).slice(0,3);
+      ? deploymentReplies(root,inspect(root),forecast,spec,finalists,us,suppliedReplies)
+      : distinctReplies([...suppliedReplies,...finalists.map(row => row.worstReply),...tacticalReplies],us)
+          .slice(0,Math.max(3,suppliedReplies.length));
     const completed = [];
     // Use one cheap, board-dependent policy per seat after the first reveal.
     // Keep the tactical search for contested decisions; do not branch at every movement.
@@ -1020,7 +1028,10 @@ function plan(root, us, spec, depth, timeMs, started, width, showLine, checkPayo
       }
       const players = report(state);
       const rivalIncome = Math.max(0,...players.filter(p => p.player !== us).map(p => p.payout));
-      const score = evaluate(state,inspect(state),us) - (state.counts.get(us).bases ? .8 * rivalIncome : 0);
+      // Price forecast supply losses at the same unit value used in evaluate().
+      // At game end the actual victory condition takes precedence.
+      const supplyCost = state.phase === 'finished' ? 0 : .5 * cuts.get(us).armies;
+      const score = evaluate(state,inspect(state),us) - (state.counts.get(us).bases ? .8 * rivalIncome : 0) - supplyCost;
       return {score, evidence:{reply:rivalsOnly(reply), next:phaseLabel(state), phases, players,
         supplyLosses:Object.fromEntries(cuts), ...(showLine ? {replayLine} : {})}};
     }
@@ -1105,4 +1116,19 @@ function run(command, args) {
     depth,ms,started,width,values['show-line'],values.depth === undefined);
 }
 
-module.exports = { run };
+// Review the exact order list, including edits to a previously ranked candidate.
+function supplyReviewer(directory, snapshot, primary, spec) {
+  const state = initial(loadMatch(directory,snapshot));
+  const us = ownerId(state.seat);
+  if (state.phase === 'finished' || !state.counts.get(us).bases) return () => ({losses:[]});
+  const inspection = analyze(state);
+  const forecast = new Map(state.ids.filter(id => id !== us && state.counts.get(id).bases).map(id => {
+    const style = spec.styles?.[id] ?? 'balanced';
+    return [id, primary?.[id] ?? spec.forecasts?.[id]?.[0] ??
+      {label:style, orders:proposal(state,inspection,id,style,avoidList(state,spec,id))}];
+  }));
+  return require('./supply-review.cjs').reviewer(state, us, forecastReplies(forecast,spec,us),
+    id => avoidList(state,spec,id), inspection, advance);
+}
+
+module.exports = { run, supplyReviewer };

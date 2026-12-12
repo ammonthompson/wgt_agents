@@ -28,6 +28,10 @@ A `decision` event contains the seat totals, base distances, possible supply cut
 
 Before selecting a candidate, compare its effect on our supply with a defensive alternative. If a base or connector is exposed, use `plan` with the opponent's deliberate cut as an additional forecast. Check the resolved supply after each movement. Use the Sun Tzu skill's supply test if the decision summary leaves the critical reply untested.
 
+On a fully visible board, each playable choice lists `forecastSupplyLosses` for the next movement. Movement checks resolve both sides' exact orders. Reinforcement checks use the forecast deployments to test an immediate attack by each rival on each adjacent exposed connector or base. When a local change reduces cut losses and preserves the compared base, territory, army and plunder outcomes across the tested cases, the runner offers the revised orders. `supplyRevisions` shows the losses in the original candidate. The payout projections identify their original candidate by label and cover the rest of the round.
+
+The runner repeats this comparison on the final order list, including edits and replacements, before entering the draft. A rejected order list comes back with an alternative and its remaining losses. Use those orders or test another defense against the same forecast. An empty loss list covers only the tested cases. Use the skill's supply test for longer attacks, fogged positions, and simultaneous threats absent from the forecasts.
+
 For an active truce, use the Sun Tzu skill's diplomacy guidance to check when the partner could take the lead or bring enough armies to open our border. Test a possible breach with offline `board.cjs simulate` orders. The runner saves any replacement `avoid` list as the live agreement, so keep hypothetical changes in the offline scenario.
 
 | Input to the running terminal | Effect |
