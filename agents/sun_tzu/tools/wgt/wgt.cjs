@@ -23,6 +23,10 @@ const {
   observe,
   button,
   submit,
+  rescind,
+  advanced,
+  draft,
+  sameOrders,
   token,
   movementReveal,
   chromePath,
@@ -37,11 +41,12 @@ const {
 } = require('./usage.cjs');
 const games = process.env.WGT_GAMES_DIR || path.join(require('node:os').homedir(), 'Documents', 'Codex', 'wgt', 'games');
 const print = x => process.stdout.write(JSON.stringify(x) + '\n');
-const help = 'Commands: login | play [lobby title or ID] [--session CHAT-ID] [--interval SECONDS] | stop GAME-ID | replay MATCH-DIR SNAPSHOT [--scenario FILE] | usage --match GAME-ID or --log CHAT-ID/JSONL [--through ISO] [--rates FILE]. In play: status, plan [scenario JSON/path], detail, pick VERSION N, edit VERSION [rows], orders VERSION [rows], color N, position ID, inbox "name", say ["name","message"], rescind, stop.';
+const help = 'Commands: login | play [lobby title or ID] [--session CHAT-ID] [--interval SECONDS] | stop GAME-ID | replay MATCH-DIR SNAPSHOT [--scenario FILE] | usage --match GAME-ID or --log CHAT-ID/JSONL [--through ISO] [--rates FILE]. In play: status, draft, plan [scenario JSON/path], detail, pick VERSION N, edit VERSION [rows], orders VERSION [rows], color N, position ID, inbox "name", say ["name","message"], rescind, stop.';
 function safeSummary(s) {
   const {
     raw,
     stats,
+    apiVersion,
     ...publicState
   } = s;
   return publicState;
@@ -70,8 +75,16 @@ class Driver {
   }
   async state(full = false) {
     this.abort.signal.throwIfAborted();
-    const s = await observe(this.page, full);
+    let s = await observe(this.page, full);
+    // Synchronizing status or board is not permission to try the old UI.
+    for (const ms of [100, 300, 700, 1500]) {
+      if (s.kind !== 'disconnected') break;
+      await require('node:timers/promises').setTimeout(ms, undefined, { signal: this.abort.signal });
+      s = await observe(this.page, full);
+    }
     assert(s.game === this.match.id, 'Match changed or board unavailable.');
+    assert(!this.user || s.user === this.user, 'Viewer changed. Reconnect the assigned account.');
+    this.user = s.user;
     return s;
   }
   mark(s) {
@@ -81,9 +94,12 @@ class Driver {
       this.lastPhase = phase;
     }
   }
-  async next(scenario) {
+  async next(scenario, initial) {
+    this.decision = null;
     for (let i = 0; i < 7; i++) {
-      const s = await this.state(true);
+      const s = initial ?? await this.state(true);
+      initial = undefined;
+      this.observed = s;
       this.mark(s);
       this.reconcile(s);
       if (s.kind === 'ended') {
@@ -134,7 +150,7 @@ class Driver {
           }
         }
         await button(this.page, s.review).click();
-        await this.waitChange(s);
+        initial = await this.waitChange(s);
         continue;
       }
       if (s.kind === 'waiting' || s.kind === 'waiting-setup') {
@@ -148,7 +164,9 @@ class Driver {
         }
         this.out({
           event: 'waiting',
-          phase: s.key
+          phase: s.key,
+          deadline: s.deadline,
+          availableActions: s.availableActions
         });
         return this.startWatch(s);
       }
@@ -160,7 +178,6 @@ class Driver {
         return;
       }
       const pos = normalize(s.raw, s.stats);
-      this.match.ingest(pos);
       this.match.scorePlacement(pos);
       const file = this.match.file(pos.key + '-strategy.json');
       if (scenario !== undefined) save(file, scenario);
@@ -169,18 +186,41 @@ class Driver {
       if (scenario?.avoid !== undefined) save(agreements, scenario.avoid);
       if (fs.existsSync(agreements)) spec.avoid = read(agreements);
       const decision = this.match.prepare(pos, spec);
-      this.observed = s;
       this.pos = pos;
       this.decision = decision;
+      // Keep the planner cache independent of draft changes, but invalidate
+      // outstanding runner commands on every new API version.
+      if (s.apiVersion) decision.version = digest([decision.version, s.apiVersion]).slice(0, 20);
       this.out({
         event: 'decision',
-        ...decision.brief
+        ...decision.brief,
+        version: decision.version,
+        deadline: s.deadline,
+        availableActions: s.availableActions,
+        transport: s.apiVersion ? 'api' : 'legacy'
       });
       return;
     }
     throw Error('Review did not return to a playable phase. Use status.');
   }
+  reconcileRescind(s, pending) {
+    const p = read(pending);
+    if (s.game !== p.game || s.user !== p.user) return;
+    if (advanced(s, p)) return fs.unlinkSync(pending);
+    if (s.kind !== 'orders' || s.key !== p.key) return;
+    const suffix = '.rescinded-' + Date.now();
+    const file = this.match.file(p.key + '-submission.json');
+    if (fs.existsSync(file)) fs.renameSync(file, file + suffix);
+    for (const label of ['intent', 'plan']) {
+      const f = this.match.file(p.key + '-' + label + '.json');
+      if (fs.existsSync(f)) fs.copyFileSync(f, f + suffix);
+    }
+    this.match.event('rescinded', p.key);
+    fs.unlinkSync(pending);
+  }
   reconcile(s) {
+    const rescinding = this.match.file('rescind-pending.json');
+    if (fs.existsSync(rescinding)) this.reconcileRescind(s, rescinding);
     const attempt = this.match.file('pending.json');
     if (!fs.existsSync(attempt)) return;
     const p = read(attempt),
@@ -192,7 +232,7 @@ class Driver {
       return;
     }
     if (s.user !== p.user || s.game !== p.game) return;
-    if (s.kind === 'ended' || s.kind === 'waiting' && s.key === p.key || s.round > p.round || s.round === p.round && s.movement > p.movement || s.view?.mode?.endsWith('-review') && s.view.roundNumber === p.round && (s.view.mode === 'reinforcement-review' ? p.movement === 0 : s.view.movementPhaseNumber === p.movement)) {
+    if (advanced(s, p) || s.kind === 'waiting' && s.key === p.key) {
       save(f, {
         ...record,
         status: 'confirmed',
@@ -208,8 +248,8 @@ class Driver {
   }
   async waitChange(before) {
     for (let i = 0; i < 30; i++) {
-      const after = await this.state();
-      if (token(after) !== token(before) || after.kind !== before.kind || after.review !== before.review) return;
+      const after = await this.state(true);
+      if (token(after) !== token(before) || after.kind !== before.kind || after.review !== before.review) return after;
       await require('node:timers/promises').setTimeout(125, undefined, {
         signal: this.abort.signal
       });
@@ -223,9 +263,19 @@ class Driver {
     const statusFile = this.match.file(pending.key + '-submission.json');
     const state = await this.state(true);
     this.reconcile(state);
-    if (!fs.existsSync(file)) return this.next();
+    if (!fs.existsSync(file)) return this.next(undefined, state);
     assert(state.kind === 'orders' && state.key === pending.key && state.user === pending.user, 'Submission is still ambiguous. No retry issued.');
     const intent = read(this.match.file(pending.key + '-intent.json'));
+    if (state.apiVersion) {
+      assert(state.canSubmit && !state.unread.length && !state.missing.length &&
+        normalize(state.raw, state.stats).fingerprint === intent.fingerprint &&
+        sameOrders(intent.orders, draft(state)) && !read(statusFile).outcome,
+        'Cannot verify an editable, unsubmitted copy of the original draft. No retry issued.');
+      fs.renameSync(statusFile, statusFile + '.unconfirmed-' + Date.now());
+      fs.unlinkSync(file);
+      this.match.event('editable-after-recheck', state.key);
+      return this.next(undefined, state);
+    }
     const fresh = await this.page.context().newPage();
     try {
       await fresh.goto('https://wargametheory.com/', {waitUntil:'domcontentloaded'});
@@ -254,12 +304,16 @@ class Driver {
     this.watcher = owner;
     watch(this.match, s, () => this.state(), AbortSignal.any([owner.signal, this.abort.signal]), {
       interval: this.interval
-    }).then(() => {
-      if (this.watcher === owner && !this.abort.signal.aborted) this.enqueue(() => this.next());
+    }).then(after => {
+      if (this.watcher === owner && !this.abort.signal.aborted) {
+        this.enqueue(() => this.next(undefined, after.kind === 'orders' ? undefined : after));
+      }
     }).catch(e => {
       if (!owner.signal.aborted && !this.abort.signal.aborted) this.out({
         event: 'error',
-        message: e.message
+        message: e.message,
+        code: e.code,
+        state: e.state
       });
     });
   }
@@ -270,7 +324,9 @@ class Driver {
     }).catch(e => {
       if (!this.abort.signal.aborted) this.out({
         event: 'error',
-        message: e.message
+        message: e.message,
+        code: e.code,
+        state: e.state
       });
     });
     return this.queue;
@@ -327,10 +383,14 @@ class Driver {
       await this.chat(to, text);
       return;
     }
-    if (name === 'status') {
+    if (name === 'status' || name === 'draft') {
+      const state = await this.state(name === 'draft');
+      this.reconcile(state);
+      if (state.kind === 'waiting') this.observed = state;
       this.out({
-        event: 'status',
-        ...safeSummary(await this.state())
+        event: name,
+        ...safeSummary(state),
+        ...(name === 'draft' && { ownOrders: state.raw.ownOrders })
       });
       return;
     }
@@ -374,24 +434,22 @@ class Driver {
         }).click();
         await button(this.page, 'Select This Position').click();
       }
-      await this.waitChange(s);
-      return this.next();
+      return this.next(undefined, await this.waitChange(s));
     }
     if (name === 'rescind') {
       const s = await this.state();
-      assert(s.kind === 'waiting' && s.orders === 'Rescind Orders', 'Orders are locked or already editable.');
-      await button(this.page, 'Rescind Orders').click();
-      await this.waitChange(s);
-      const open = await this.state();
-      assert(open.kind === 'orders', 'Rescission not confirmed.');
-      const file = this.match.file(s.key + '-submission.json');
-      if (fs.existsSync(file)) fs.renameSync(file, file + '.rescinded-' + Date.now());
-      for (const suffix of ['intent', 'plan']) {
-        const f = this.match.file(s.key + '-' + suffix + '.json');
-        if (fs.existsSync(f)) fs.copyFileSync(f, f + '.rescinded-' + Date.now());
-      }
-      this.match.event('rescinded', s.key);
-      return this.next();
+      assert(this.observed?.kind === 'waiting' && token(s) === token(this.observed) &&
+        s.apiVersion === this.observed.apiVersion, 'Submission changed. Check status before rescinding.');
+      assert(s.canRescind, 'Orders are locked or already editable.');
+      this.reconcile(s);
+      const pending = this.match.file('rescind-pending.json');
+      save(pending, { game: s.game, user: s.user, key: s.key, round: s.round, movement: s.movement });
+      this.observed = null;
+      const open = await rescind(this.page, s, this.abort.signal).catch(error => {
+        if (error.code && error.code !== 'unknown') fs.unlinkSync(pending);
+        throw error;
+      });
+      return this.next(undefined, open);
     }
     assert(['pick', 'orders', 'edit'].includes(name), 'Unknown command. ' + help);
     const split = rest.indexOf(' '),
@@ -400,14 +458,15 @@ class Driver {
     assert(split > 0 && this.decision?.version === version, 'Decision version changed. Use plan.');
     const orders = name === 'pick' ? this.decision.choices[Number(arg) - 1]?.orders : name === 'edit' ? revised(this.decision.choices[0]?.orders || [], jsonOrFile(arg)) : jsonOrFile(arg);
     assert(Array.isArray(orders), 'Unknown plan choice.');
-    await submit(this.page, this.match, this.pos, this.decision, orders, this.observed, this.abort.signal);
+    const decision = this.decision;
+    this.decision = null;
+    const after = await submit(this.page, this.match, this.pos, decision, orders, this.observed, this.abort.signal);
     this.out({
       event: 'confirmed',
       phase: this.pos.key,
       orders: orders.length
     });
-    this.decision = null;
-    return this.next();
+    return this.next(undefined, after);
   }
   cancel() {
     this.abort.abort();

@@ -8,7 +8,7 @@ Carry the same role and any limits on it across phase changes and reconnections.
 
 ## Negotiate while orders are editable
 
-Approach a player who benefits from the next milestone. Use their envelope for bilateral terms and Group Chat for shared terms. With the draft open, name the territories, both parties' orders and expiry. If a promise requires changing submitted orders, use **Rescind Orders** and verify **Submit Orders** is available before promising. If locked, name the first phase that can honor the change.
+Approach a player who benefits from the next milestone. Use their envelope for bilateral terms and Group Chat for shared terms. While planning locally, name the territories, both parties' orders and expiry. If a promise requires changing submitted orders, follow the [rescission procedure](../../../tools/wgt/PLAY.md#changing-submitted-orders) within scope. Verify that the original turn is editable before promising. If locked, name the first phase that can honor the change.
 
 Verify delivery in the intended conversation. If the dialog closes, reopen its history before retrying. Prepare a fallback for exposed bases and connectors. Act independently until acceptance. Recheck before submission, then use the fallback by the deadline or after a reasonable untimed reply window.
 

@@ -655,3 +655,311 @@ test('driver moves from verified placement through a review into the next decisi
   a.equal(await page.evaluate(() => window.calls), 1);
   await a.rejects(driver.command('pick ' + first.version + ' 1'), /version/);
 });
+
+// A local, versioned WGT tab. Leave the legacy Submit button enabled as a trap:
+// an API failure must never reach the UI fallback.
+async function installApi(page, phase = 'movement') {
+  const f = fixture(phase);
+  f.raw.players.forEach(p => delete p.seat);
+  await installUI(page, f);
+  await page.evaluate(() => {
+    const { raw, main } = window.fixture;
+    const me = raw.players[1];
+    const key = raw.phase === 'movement' ? 'moves' : 'reinforcements';
+    raw.ownOrders = { [key]: [] };
+    const sim = window.sim = { reads: [], writes: [], clicks: 0, revision: 1 };
+    document.onclick = () => sim.clicks++;
+    const version = () => 'v' + sim.revision;
+    const fail = code => ({ ok: false, code });
+    window.wgt = {
+      getGameStatus() {
+        sim.reads.push('status');
+        if (sim.sync) return null;
+        return {
+          gameId: raw.gameId, phase: raw.phase, roundNumber: raw.roundNumber,
+          movementPhaseNumber: raw.movementPhaseNumber, view: raw.view,
+          phaseDeadlineAtMillis: raw.phaseDeadlineAtMillis ?? null,
+          player: { active: me.active, ordersSubmitted: me.ordersSubmitted, outcome: 'active' },
+          availableActions: sim.actions ?? (me.ordersSubmitted ? ['rescindOrders'] : ['setOrders','submitOrders']),
+          version: version()
+        };
+      },
+      getBoardState() {
+        sim.reads.push('board');
+        return sim.noBoard ? null : structuredClone(raw);
+      },
+      async setOrders(v, orders) {
+        sim.writes.push(['set', v, structuredClone(orders)]);
+        if (v !== version()) return fail('stale');
+        if (sim.saveError) return fail(sim.saveError);
+        raw.ownOrders = structuredClone(orders);
+        sim.revision++;
+        const saved = version();
+        if (sim.drift) sim.revision++;
+        if (sim.unread) main.getElementById('group-chat-button').classList.add('unread');
+        if (sim.blockSubmit) sim.actions = ['setOrders'];
+        if (sim.mismatch) orders[key][0].num++;
+        return { ok: true, outcome: 'saved', orders: { [key]: orders[key].reverse() }, version: saved };
+      },
+      async submitOrders(v) {
+        sim.writes.push(['submit', v]);
+        if (v !== version()) return fail('stale');
+        if (sim.submitError) return fail(sim.submitError);
+        sim.revision++;
+        if (sim.advance) {
+          raw.movementPhaseNumber++;
+          raw.ownOrders = { moves: [] };
+          return { ok: true, outcome: 'advanced' };
+        }
+        if (sim.delayed) {
+          sim.actions = [];
+          setTimeout(() => { me.ordersSubmitted = true; delete sim.actions; }, 90);
+        } else me.ordersSubmitted = true;
+        if (sim.drop) throw Error('connection lost');
+        return { ok: true, outcome: 'submitted' };
+      },
+      async rescindOrders(v) {
+        sim.writes.push(['rescind', v]);
+        if (v !== version()) return fail('stale');
+        if (sim.rescindError) return fail(sim.rescindError);
+        me.ordersSubmitted = false;
+        sim.revision++;
+        if (sim.dropRescind) throw Error('connection lost');
+        return { ok: true, outcome: 'rescinded' };
+      }
+    };
+  });
+}
+
+test('fair play: opponent draft metadata stays out of decisions and player commands', async t => {
+  const browser = await playwright().chromium.launch({headless: true, executablePath: chromePath()});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline: true});
+  for (const phase of ['reinforcement', 'movement']) {
+    await t.test(phase, async t => {
+      await installApi(page, phase);
+      // Fictional extra fields in our local fixture only. Test the runner's
+      // projection independently of what a game server actually transmits.
+      const rival = phase === 'movement' ? {moves: [{from: 'A', to: 'B', num: 1}]} :
+        {reinforcements: [{ter: 'A', num: 1}]};
+      async function inspect(extra) {
+        await page.evaluate(value => {
+          const raw = window.fixture.raw;
+          raw.players[0].fixtureDraft = value;
+          raw.fixturePrivate = value;
+        }, extra);
+        // Separate directories force fresh planning instead of a cache hit.
+        const match = new Match(temporary(t), 'fixture_3');
+        const events = [];
+        const driver = new Driver(page, match, undefined, event => events.push(event));
+        t.after(() => driver.cancel());
+        for (const cmd of ['status', 'draft', 'plan', 'detail']) await driver.command(cmd);
+        a.equal(events[2].event, 'decision');
+        a.ok(events[3].choices.length);
+        a.deepEqual(events[1].ownOrders, phase === 'movement' ? {moves: []} : {reinforcements: []});
+        return {events, pos: driver.pos, saved: read(match.file('board.json'))};
+      }
+      const baseline = await inspect(undefined);
+      a.deepEqual(await inspect(rival), baseline);
+      // A change to the publicly resolved board must be distinguishable.
+      await page.evaluate(() => {
+        const {raw, left} = window.fixture;
+        raw.territories[0].totalUnits++;
+        left.querySelector('.player-row .player-stats span').textContent = 'A ' + raw.territories[0].totalUnits;
+      });
+      const changed = await inspect(rival);
+      a.notEqual(changed.pos.fingerprint, baseline.pos.fingerprint);
+      a.notDeepEqual(changed.events[2].players, baseline.events[2].players);
+      a.deepEqual(await page.evaluate(() => window.sim.writes), []);
+    });
+  }
+});
+
+test('WGT Browser API in an isolated game tab', async t => {
+  const browser = await playwright().chromium.launch({ headless: true, executablePath: chromePath() });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const api = require('./browser-api.cjs');
+  const sim = () => page.evaluate(() => window.sim);
+  const set = options => page.evaluate(o => Object.assign(window.sim, o), options);
+  const start = async (phase = 'movement') => {
+    await installApi(page, phase);
+    const match = new Match(temporary(t), 'fixture_3');
+    const events = [];
+    const driver = new Driver(page, match, undefined, e => events.push(e));
+    t.after(() => driver.cancel());
+    await driver.next();
+    const rows = phase === 'movement' ? [['C','D',2],['C','B',1]] : [['B',1],['C',1]];
+    return { match, driver, events, rows, send: () => driver.command('orders ' + events.at(-1).version + ' ' + JSON.stringify(rows)) };
+  };
+
+  for (const phase of ['movement', 'reinforcement']) {
+    await t.test(phase + ' reads once, saves the whole draft once, submits the new version and rescinds explicitly', async () => {
+      const { driver, events, rows, send, match } = await start(phase);
+      a.equal(events[0].transport, 'api');
+      a.deepEqual((await sim()).reads, ['status','board']);
+      a.deepEqual((await sim()).writes, []);
+      a.equal(driver.pos.board.seat, 2);
+      const expected = phase === 'movement' ?
+        { moves: [{from:'C',to:'D',num:2},{from:'C',to:'B',num:1}] } :
+        { reinforcements: [{ter:'B',num:1},{ter:'C',num:1}] };
+      a.deepEqual(api.toDraft(phase, rows), expected);
+      await send();
+      a.equal(events.at(-1).event, 'waiting');
+      await driver.command('rescind');
+      a.equal(events.at(-1).event, 'decision');
+      a.notEqual(events.at(-1).version, events[0].version);
+      a.ok(fs.readdirSync(match.dir).some(name => name.includes('submission.json.rescinded-')));
+      await send();
+      a.deepEqual((await sim()).writes, [
+        ['set','v1',expected], ['submit','v2'], ['rescind','v3'], ['submit','v4']
+      ]);
+      a.equal((await sim()).clicks, 0);
+      driver.cancel();
+    });
+  }
+
+  await t.test('stale decision after a manual edit never overwrites the new draft', async () => {
+    const { driver, send, events } = await start();
+    await page.evaluate(() => {
+      window.sim.revision++;
+      window.fixture.raw.ownOrders.moves.push({from:'C',to:'D',num:1});
+    });
+    await a.rejects(send(), /stale/);
+    await driver.command('plan');
+    a.notEqual(events[0].version, events.at(-1).version);
+    await a.rejects(driver.command('pick ' + events[0].version + ' 1'), /version/);
+    a.deepEqual((await sim()).writes, []);
+  });
+
+  await t.test('a phase advance confirms once and immediately prepares the new movement', async () => {
+    const { events, match, send } = await start();
+    await set({advance:true});
+    await send();
+    a.equal(events.at(-1).phase, 'r1-m2');
+    a.equal(events.at(-1).event, 'decision');
+    a.equal(read(match.file('r1-m1-submission.json')).outcome, 'advanced');
+    a.equal((await sim()).writes.length, 2);
+  });
+
+  await t.test('no speculative draft or partial placement, and an empty movement hold saves nothing', async () => {
+    const { driver, events } = await start('reinforcement');
+    await a.rejects(driver.command('orders ' + events[0].version + ' [["B",1]]'), /full placement/);
+    a.deepEqual((await sim()).writes, []);
+    const hold = await start();
+    await set({delayed:true});
+    await hold.driver.command('orders ' + hold.events[0].version + ' []');
+    a.deepEqual((await sim()).writes, [['submit','v1']]);
+    a.equal(hold.events.at(-1).event, 'waiting');
+    hold.driver.cancel();
+  });
+
+  for (const code of ['stale','busy','unavailable','invalid-orders','rejected','unknown']) {
+    await t.test(code + ' stops after one failed save without clicks or retry', async () => {
+      const { send, driver } = await start();
+      await set({saveError:code});
+      await a.rejects(send(), e => e.code === code && e.state.draftMatches === false);
+      a.equal(driver.decision, null);
+      a.equal((await sim()).writes.length, 1);
+      a.equal((await sim()).clicks, 0);
+    });
+  }
+  for (const option of ['mismatch','drift','unread','blockSubmit']) {
+    await t.test(option + ' after saving blocks submission', async () => {
+      const { send } = await start();
+      await set({[option]:true});
+      await a.rejects(send(), /differs|stale|unavailable/);
+      a.equal((await sim()).writes.length, 1);
+      a.equal((await sim()).clicks, 0);
+    });
+  }
+  await t.test('sync, missing board, expired deadline, replay and denied actions never authorize legacy editing', async () => {
+    await installApi(page);
+    await set({sync:true});
+    a.equal(await api.readTurn(page), null);
+    a.equal((await observe(page)).kind, 'disconnected');
+    await set({sync:false,noBoard:true});
+    a.equal((await observe(page)).kind, 'disconnected');
+    await set({noBoard:false,actions:[]});
+    a.equal((await observe(page)).kind, 'unavailable');
+    await set({actions:['setOrders','submitOrders']});
+    await page.evaluate(() => { window.fixture.raw.phaseDeadlineAtMillis = Date.now() - 1; });
+    a.equal((await observe(page)).kind, 'unavailable');
+    a.equal((await api.setOrders(page,'v1',{moves:[]})).code,'unavailable');
+    await page.evaluate(() => {
+      delete window.fixture.raw.phaseDeadlineAtMillis;
+      window.fixture.raw.view.mode = 'replay';
+    });
+    a.equal((await observe(page)).kind, 'replay');
+    a.equal((await api.submitOrders(page,'v1')).code, 'unavailable');
+    a.deepEqual((await sim()).writes, []);
+    a.equal((await sim()).clicks, 0);
+  });
+  await t.test('a rejected submit leaves the saved draft and does not use UI', async () => {
+    const { send, match } = await start();
+    await set({submitError:'rejected'});
+    await a.rejects(send(), e => e.code === 'rejected' && e.state.draftMatches);
+    a.equal(fs.existsSync(match.file('pending.json')), false);
+    a.equal((await sim()).writes.length, 2);
+    a.equal((await sim()).clicks, 0);
+  });
+  await t.test('uncertain submission stays blocked until read-only reconciliation', async () => {
+    const { driver, send, match } = await start();
+    await set({drop:true});
+    await a.rejects(send(), e => e.code === 'unknown' && e.state.submitted);
+    a.ok(fs.existsSync(match.file('pending.json')));
+    await driver.command('status');
+    a.equal(read(match.file('r1-m1-submission.json')).status, 'confirmed');
+    a.equal((await sim()).writes.length, 2);
+    a.equal((await sim()).clicks, 0);
+  });
+  await t.test('recover verifies an unsubmitted draft in the same tab, without repeating the write', async () => {
+    const { driver, events, match, send } = await start();
+    await set({submitError:'unknown'});
+    await a.rejects(send(), e => e.code === 'unknown' && !e.state.submitted);
+    await driver.command('draft');
+    a.equal(events.at(-1).ownOrders.moves.length, 2);
+    a.ok(fs.existsSync(match.file('pending.json')));
+    await driver.command('recover');
+    a.equal(events.at(-1).event, 'decision');
+    a.equal(fs.existsSync(match.file('pending.json')), false);
+    a.equal((await sim()).writes.length, 2);
+  });
+  await t.test('a lost rescind receipt is reconciled only on the reopened phase', async () => {
+    const { driver, match, send } = await start();
+    await send();
+    await set({dropRescind:true});
+    await a.rejects(driver.command('rescind'), e => e.code === 'unknown');
+    a.ok(fs.existsSync(match.file('rescind-pending.json')));
+    await driver.command('plan');
+    a.equal(fs.existsSync(match.file('r1-m1-submission.json')), false);
+    a.equal((await sim()).writes.length, 3);
+  });
+  await t.test('new schema keeps hidden counts unknown and protects identities without seat numbers', async () => {
+    await installApi(page);
+    await page.evaluate(() => {
+      const cell = window.fixture.raw.territories[0];
+      delete cell.unitsHidden;
+      cell.totalUnits = null;
+    });
+    const state = await observe(page, true);
+    const pos = normalize(state.raw, state.stats);
+    a.equal(pos.board.partial, true);
+    a.equal(pos.board.territories[0].units, null);
+    const match = new Match(temporary(t), state.game);
+    match.ingest(pos);
+    state.raw.players.reverse();
+    a.throws(() => match.ingest(normalize(state.raw, state.stats)), /identities/);
+  });
+  await t.test('unavailable and failed rescissions do not touch the UI or archive a valid submission', async () => {
+    const { driver, send, match } = await start();
+    await send();
+    await set({actions:[]});
+    await a.rejects(driver.command('rescind'), /locked/);
+    await set({actions:['rescindOrders'],rescindError:'rejected'});
+    await a.rejects(driver.command('rescind'), /rejected/);
+    a.equal((await sim()).writes.length, 3);
+    a.equal((await sim()).clicks, 0);
+    a.equal(read(match.file('r1-m1-submission.json')).status, 'confirmed');
+  });
+});

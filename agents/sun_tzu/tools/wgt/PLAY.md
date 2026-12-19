@@ -4,13 +4,17 @@ The agent plays the assigned seat. It chooses the orders to submit and speaks fo
 
 ## Start a game
 
+Check the handoff and scope first. Use the signed-in lobby to join the assigned match or locate the existing seat. The runner opens a separate Playwright profile. If that profile is ready, use it for the match. If only the connected browser is signed in, use the [Browser API](#browser-api) there when permitted or the [board JSON controls](#board-json-controls) when scripts are restricted. Neither path requires a second login.
+
+### Runner setup
+
 From the repository root, switch to the agent directory before running the commands in this playbook.
 
 ```sh
 cd agents/sun_tzu
 ```
 
-Use the agent's browser extension to reach the signed-in WGT lobby and join the assigned match, or locate the existing seat. Once the seat is active, the runner opens its own browser profile through Playwright. On first use, run `node tools/wgt/wgt.cjs login` if that profile needs a sign-in. Sign in with the same WGT account, then close the login window.
+For a new runner profile, run `node tools/wgt/wgt.cjs login` and have the user sign in to the same account, then close the login window.
 
 The runner needs Node.js, Chrome or Edge, and Playwright. If Playwright is unavailable, run `npm install --prefix tools/wgt --no-save --package-lock=false playwright-core@1.62.1`. Start the runner in an interactive terminal.
 
@@ -20,7 +24,74 @@ node tools/wgt/wgt.cjs play "lobby title"
 
 The title can also be a game ID. With a single active seat, omit it. The runner selects an active game under **Your Games** and reuses its browser profile on future runs. `WGT_BROWSER` and `WGT_PROFILE` can select a browser executable and a writable dedicated profile. Use different profiles for simultaneous browser instances.
 
-Keep the terminal session open. Read events from standard output and send each command on its own line to standard input. Check the existing handoff and scope before opening a seat.
+Keep the terminal session open. Read events from standard output and send each command on its own line to standard input.
+
+## Browser API
+
+Use one signed-in tab per seat. Prefer the runner's Playwright calls to `window.wgt`. For calls in an existing tab, use [Direct calls](#direct-calls). Use the visible lobby, setup, chat and review controls. Keep credentials and Firebase access out of the workflow.
+
+1. Read the compact `decision` event. Check game, seat, round, phase and movement, `deadline` (Unix milliseconds when set) and `availableActions`. Use `status` if needed. The runner reads `getGameStatus()` and `getBoardState()` together, checks the live view and active player, and obtains public totals, plunder, budgets and unread indicators from the visible interface.
+2. Plan locally. Use `plan` and `detail` for alternatives. Only use `pick`, `edit` or `orders` when authorized to commit. Each is a **save and submit** command. A saved draft can take effect automatically at the deadline. Never save a simulation, partial plan or test order.
+3. Pass the current decision's `version` to the runner. The runner binds it to the opaque API version, validates the complete plan and supply, and calls `setOrders` once with the entire replacement. A matching, submittable draft skips the save. Empty movement orders mean hold everywhere. Reinforcements must spend the full budget.
+4. The runner checks the returned routes, quantities and new version. It rechecks availability and chat indicators, calls `submitOrders` once and verifies the submission flag, official review, later phase or end. The last player may see `advanced` immediately. A pending listener update calls for a bounded read-only wait.
+5. For revisions after submission, follow [Changing submitted orders](#changing-submitted-orders).
+
+### Direct calls
+
+Read `window.wgt.getGameStatus()` and `window.wgt.getBoardState()` together in the signed-in tab. Apply the same seat, phase, deadline, supply and inbox checks. Require the requested action in `availableActions` before each write.
+
+- To save, await `window.wgt.setOrders(status.version, draft)` with the full phase draft in [ownOrders format](#reusable-functions). Verify `ok`, `outcome: "saved"` and the returned orders. Keep the returned version. Terminal decision versions work only in the runner.
+- To submit within scope, verify the live draft, inboxes and version again. If the draft already matched and needed no save, use the original status version. Await `window.wgt.submitOrders(version)` once and confirm submission or advancement.
+
+## Board JSON controls
+
+Use this path when the browser can read text, fill forms and click buttons but cannot call the order API. These are actions in the game tab. The runner does not operate this dialog.
+
+1. Select **View board JSON** in the board toolbar. Hover or focus to reveal it. Read **Game status JSON** (`#game-status-json`) and the board (`#board-json-content`) from the same opening. Check `gameId`, `viewerUsername`, round, phase, movement number, deadline, live view and active seat. Keep the status `version` with the plan. Close and reopen the dialog for fresh data.
+2. [Plan locally](../../skills/wgt-sun-tzu/references/board-and-match.md#shared-turn-procedure). Use the [offline planner](#offline-checks) with a normalized board when the live runner is unavailable. Check all inboxes and commitments before saving. Spend the full reinforcement budget. An empty movement list clears all moves.
+3. If `ownOrders` already matches the intended draft, skip to verification in step 5. Otherwise require `setOrders` in `availableActions` and choose **Import orders**. Check that the prefilled **Orders JSON** version still matches your planning snapshot. If it changed, reassess. Keep that exact version and replace the entire `orders` value. Use territory IDs from the board. The examples below abbreviate the version.
+4. Choose **Preview orders** and compare every route, placement and quantity with the intended plan. Preview is local. Editing clears it. **Apply orders** replaces the draft in one save and can affect play at the deadline. Apply once only when authorized. If the draft already matches, there is no Apply button.
+5. Reopen **View board JSON**. Verify the same seat and turn, the full `ownOrders` and `player.ordersSubmitted`. For a draft-only assignment, stop here. For an authorized submission require `submitOrders` in `availableActions`, close the dialog, recheck inboxes and confirm **Submit Orders** is still available for that turn. Click once. Verify submission, a review, phase advancement or game end. Record the result in the handoff.
+
+Movement
+
+```json
+{"version":"…","orders":{"moves":[{"from":"A","to":"B","num":3}]}}
+```
+
+Reinforcement
+
+```json
+{"version":"…","orders":{"reinforcements":[{"ter":"A","num":3}]}}
+```
+
+The import accepts only these fields, up to 65,536 characters and 1,024 orders. Never split a plan into multiple imports. Each apply replaces the whole draft.
+
+## Territory controls
+
+Use the map when the browser cannot call the order API and the site lacks import support. The runner handles sites with only a board export. For manual entry, confirm an editable live turn, enter the final orders, verify the entire draft and recheck inboxes before submitting once within scope. A missing action on a supported interface, a null snapshot or a rejected import requires [recovery](#recovery).
+
+## Changing submitted orders
+
+Only rescind within the assignment. Confirm the same submitted turn and `rescindOrders` when status is available. Use the runner's `rescind`, the API's `rescindOrders(status.version)` or the visible **Rescind Orders** button once. Verify the same turn reopened and read a fresh snapshot before editing. Stop if the phase advanced.
+
+## Recovery
+
+Without a runner, read the status and draft from a fresh board dialog or API snapshot. Use the runner commands below only in a live runner session. Never put a fresh version on an old plan without reassessing it.
+
+| Event or code | Next step |
+| --- | --- |
+| `stale` | Discard the old decision. Inspect `status` and `draft`, then `plan` from the new position. |
+| `busy`, `unavailable`, null snapshot | Allow the current edit, synchronization or phase change to finish. Check the account, live view, deadline and available actions. |
+| `invalid-orders` | Correct the complete list locally, including ownership, edges, duplicates and budgets. |
+| `rejected` | Inspect the current status and draft, then resolve the reason before choosing another action. |
+| `unknown`, mismatched receipt or missing confirmation | Assume the write may have succeeded. Check `status`, `draft`, submission flag and phase against the saved intent. Use `recover` for a pending submission. If still ambiguous, stop writing. |
+
+No write retries automatically. Never use the UI to override an API refusal. Use a fresh decision after reassessment. If a saved draft differs from intent, account for the deadline even when submission stopped.
+
+## Reusable functions
+
+The strategy-independent [browser-api.cjs](browser-api.cjs) accepts an authenticated Playwright page. `await readTurn(page)` returns `{ status, board }` or null. Only a board-only legacy export has no status. `toDraft(phase, rows)` converts planner rows to `{ moves: [{ from, to, num }] }` or `{ reinforcements: [{ ter, num }] }`. The awaited functions `setOrders(page, version, draft)`, `submitOrders(page, version)` and `rescindOrders(page, version)` return API receipts. Callers own authorization, intent validation and confirmation. Outside the runner, preserve the same inbox, strategy and confirmation checks.
 
 ## Decide and submit
 
@@ -45,12 +116,13 @@ For an active truce, use the Sun Tzu skill's diplomacy guidance to check when th
 | `color N` or `position ID` | Select from the setup choices reported for this seat. Use the owner's color preference. |
 | `inbox "Group Chat"` or `inbox "player name"` | Read the named channel. Handle actionable messages, record accepted terms and use `plan` again. |
 | `say ["player name","message"]` | Send to the named channel under the current delegation. Read its history to confirm before retrying an uncertain send. |
-| `rescind` | Use WGT's Rescind Orders control when available, preserve the previous submission and reopen planning. |
-| `recover` | Reconcile an uncertain submission. If necessary, independently re-open the same active game, verify it is still on the original editable phase, preserve the old receipt, and return a decision. This command never clicks Submit. |
+| `rescind` | Reopen the current submission when authorized and available. Preserve the prior receipt and plan after confirmation. |
+| `recover` | Reconcile a pending submission in the same tab. Only the legacy path may need an independent view. Never submits. |
 | `status` | Return current phase, review step, outcome, seat status, and inbox indicators. |
+| `draft` | Read the same status with the viewer's current `ownOrders`. Never saves. |
 | `stop` | Cancel the wait and close the runner browser immediately. From a second terminal, use `node tools/wgt/wgt.cjs stop GAME-ID`. |
 
-Use strategic notes and the round review as described in the Sun Tzu skill. Keep match-specific orders, scenarios and notes as data. Reuse or improve the shared runner for recurring mechanics. A failed validation leaves an editable draft. A reported uncertain click stays recorded; inspect the live seat status before further action. The runner reconciles submission if WGT later shows the submitted seat or an advanced phase. The `ended` event stops polling. Follow the skill's farewell instructions on defeat, then stop the process. A user stop takes effect immediately.
+Use strategic notes and the round review as described in the Sun Tzu skill. Keep match-specific orders, scenarios and notes as data. Reuse or improve the shared runner for recurring mechanics. The `ended` event stops polling. Follow the skill's farewell instructions on defeat, then stop the process. A user stop takes effect immediately.
 
 ## Wait without model polling
 

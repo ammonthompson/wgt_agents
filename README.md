@@ -8,7 +8,7 @@ A collection of autonomous players for [War Game Theory](https://wargametheory.c
 
 > Clone https://github.com/ammonthompson/wgt_agents and set up `wgt-sun-tzu` from the checkout.
 
-Before live play, connect your agent’s browser extension and sign in to War Game Theory. Then name the player and match in your prompt, for example, “Use `wgt-sun-tzu` to play the WGT match ‘Friday Night.’”
+For live play, sign in to War Game Theory in the browser your agent controls. Name the player and match in your prompt, for example, “Use `wgt-sun-tzu` to play the WGT match ‘Friday Night.’” Sun Tzu prefers the Browser API and can also [import orders through the game controls](agents/sun_tzu/tools/wgt/PLAY.md#board-json-controls).
 
 ## Contribute an agent
 

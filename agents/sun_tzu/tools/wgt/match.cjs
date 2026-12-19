@@ -64,9 +64,11 @@ function normalize(raw, stats) {
     lossRate: raw.settings.winnerLossMultiplier
   };
   assert(round <= rules.rounds && movement <= rules.movementsPerRound && Number.isFinite(rules.lossRate) && rules.lossRate >= 0 && rules.lossRate <= 1, 'Invalid phase or loss rate.');
-  const roster = raw.players.map(p => ({
+  // Schema 1 exports usernames in roster order, without private IDs or seat numbers.
+  const numbered = raw.players.some(p => p.seat != null);
+  const roster = raw.players.map((p, i) => ({
     name: p.username,
-    seat: integer(p.seat, 'seat', 1),
+    seat: numbered ? integer(p.seat, 'seat', 1) : i + 1,
     uid: p.uid,
     active: p.active !== false && !['eliminated', 'resigned', 'defeated'].includes(p.outcome)
   })).sort((a, b) => a.seat - b.seat);
@@ -77,7 +79,8 @@ function normalize(raw, stats) {
   const adj = new Map(cells.map(t => [t.id, new Set(t.adjacentIds)])),
     connections = [];
   assert(cells.length && cells.length === adj.size, 'Empty board or duplicate territory.');
-  const partial = cells.some(t => t.unitsHidden === true);
+  const hidden = t => t.unitsHidden === true || t.totalUnits === null;
+  const partial = cells.some(hidden);
   const territories = cells.map(t => {
     assert(t.id && Array.isArray(t.adjacentIds) && typeof t.hasSupplyBase === 'boolean', 'Incomplete territory ' + t.id);
     for (const n of adj.get(t.id)) {
@@ -90,13 +93,13 @@ function normalize(raw, stats) {
     const owner = hasName ? t.ownerUsername : t.ownerUid;
     const player = owner == null || owner === '' ? null : roster.find(p => hasName ? p.name === owner : p.uid === owner);
     assert(player !== undefined, 'Unknown owner at ' + t.id);
-    assert(!(t.unitsHidden && player?.seat === me.seat), 'Cannot verify our own armies at ' + t.id);
+    assert(!(hidden(t) && player?.seat === me.seat), 'Cannot verify our own armies at ' + t.id);
     return {
       id: t.id,
       owner: player?.seat ?? null,
-      units: t.unitsHidden ? null : integer(t.totalUnits, 'units at ' + t.id),
+      units: hidden(t) ? null : integer(t.totalUnits, 'units at ' + t.id),
       base: t.hasSupplyBase,
-      ...(t.unitsHidden ? {
+      ...(hidden(t) ? {
         hidden: true
       } : {})
     };
@@ -270,6 +273,8 @@ class Match {
       const old = read(bf);
       assert(phaseIndex(old) <= phaseIndex(b), 'Stale board arrived after a later phase.');
       assert(old.seat === b.seat, 'Viewer seat changed.');
+      assert(old.players.every(p => b.players.some(q => p.seat === q.seat && p.name === q.name)),
+        'Player identities changed. Reconcile the roster before continuing.');
     }
     if (fs.existsSync(opening)) assert(digest(read(opening)) === digest(b), 'Resolved position changed within a phase.');else save(opening, b);
     save(bf, b);
