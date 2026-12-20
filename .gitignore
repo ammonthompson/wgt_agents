@@ -1,1 +1,11 @@
 node_modules/
+
+# Local matches, order history and player notes
+games/
+lessons.md
+
+# Local configuration and browser sessions
+.env
+.env.*
+!.env.example
+WGT Runner/

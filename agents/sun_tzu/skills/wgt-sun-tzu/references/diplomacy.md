@@ -6,6 +6,12 @@ Diplomacy is part of playing a seat. Decide whom to approach, what to disclose, 
 
 Carry the same role and any limits on it across phase changes and reconnections. A request for advice or spectator-only monitoring has its own scope. A phase limit or stop request ends play at the point the user specifies.
 
+## Compare border options
+
+1. **Where would a neighbor attack?** Compare what they could keep supplied and what they'd lose attacking us versus their best alternative. Test the smallest defense that makes the alternative more attractive. Count new placements as deterrents only after reveal.
+2. **What would a short truce change?** Compare it with no deal. Count the defenders each side frees and identify what they could capture by the next payout.
+3. **Who benefits most?** Favor plans that free us to expand while rivals compete for the same ground. Check that we still gain if they stay peaceful. Preserve a buffer if its fall would give one rival an insurmountable lead.
+
 ## Negotiate while orders are editable
 
 Approach a player who benefits from the next milestone. Use their envelope for bilateral terms and Group Chat for shared terms. While planning locally, name the territories, both parties' orders and expiry. If a promise requires changing submitted orders, follow the [rescission procedure](../../../tools/wgt/PLAY.md#changing-submitted-orders) within scope. Verify that the original turn is editable before promising. If locked, name the first phase that can honor the change.
@@ -14,11 +20,11 @@ Verify delivery in the intended conversation. If the dialog closes, reopen its h
 
 ## Forecast a truce partner
 
-Before offering, accepting or renewing a truce, compare what each seat gains while the border is quiet. Project supplied territory, payouts and the lead at the next payout and through the proposed expiry or game end. Include gains the partner can make against third players while honoring every term. Record the earliest round they could take the lead, the gains that would put them there, and how long we need to respond. If the deal gives them a lead we cannot realistically close, shorten the term, narrow the concessions or decline. For long truces, flag uncertain projections and set a review before the decisive gains are possible.
+Before offering, accepting or renewing a truce, compare supplied territory, payouts and standings at the next payout and through expiry or game end. Include gains the partner could make elsewhere while honoring every term. Record the earliest round they could lead, the gains needed and how long we need to respond. If we couldn't catch up, shorten, narrow or decline the deal. For long truces, flag uncertainty and schedule a review before decisive gains.
 
-At each placement and movement reveal, compare the partner's border stacks with the previous board. Include new placements and reserves that can reach the border later in the round. Update the [full-round supply forecast](calculations.md#test-threatened-supply-routes) for any exposed base or connector. Test a line where the partner honors the terms and a plausible surprise attack while the truce is active. Also check the first move after expiry if our defense has to start earlier. Record which move they could break through, what we would lose, and the last move on which a reserve could leave in time.
+At each placement and movement reveal, compare border stacks with the previous board. Include new placements and reserves within reach this round. Update the [full-round supply forecast](calculations.md#test-threatened-supply-routes) for exposed bases and connectors. Test both compliance and a surprise attack during the truce. Check the first move after expiry if defense must start earlier. Record the earliest breakthrough move, likely losses and latest safe reserve departure.
 
-Put the lead or border warning and our response beside the terms and expiry in `current.md`. Act by the defensive deadline. Hold a connector, stage a reserve, or secure a second supply route as the board warrants. If the danger is the partner's growth elsewhere, reconsider further concessions and renewal while pursuing our own scoring opportunities. A buildup warrants preparation. Judge any breach by revealed orders.
+Record warnings and responses beside the terms and expiry in `current.md`. By the defensive deadline, hold a connector, stage a reserve or secure another supply route. If the partner grows elsewhere, reconsider concessions and renewal while pursuing our own gains. Prepare for buildups. Judge breaches by revealed orders.
 
 ## Evaluate messages and act
 
